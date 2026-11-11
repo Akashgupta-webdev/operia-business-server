@@ -10,8 +10,8 @@ import Expense, {
   EXPENSE_PAYMENT_METHODS,
 } from "../src/modules/profit-loss/model/expense.model.js";
 import ProfitLossRoute from "../src/modules/profit-loss/profitLoss.route.js";
-import { createExpense } from "../src/modules/profit-loss/service/expense.service.js";
-import { createExpenseBodySchema } from "../src/modules/profit-loss/validators/expense.validator.js";
+import { createExpense, buildExpenseFilter } from "../src/modules/profit-loss/service/expense.service.js";
+import { createExpenseBodySchema, getExpensesQuerySchema } from "../src/modules/profit-loss/validators/expense.validator.js";
 import User from "../src/modules/user/models/user.model.js";
 
 const TOKEN_CONFIG = {
@@ -34,6 +34,91 @@ const completeExpense = {
   receiptReference: "RENT-2026-08",
   notes: "Office rent for August 2026",
 };
+
+test("validates expense pagination and paired monthly filters", () => {
+  assert.deepEqual(getExpensesQuerySchema.validate({}).value, { page: 1, limit: 50 });
+  for (const query of [{ page: 0 }, { limit: 101 }, { month: 1 }, { year: 2026 },
+    { month: 13, year: 2026 }, { expenseCategory: "unknown" }, { search: "x".repeat(201) }, { unknown: true }]) {
+    assert.ok(getExpensesQuerySchema.validate(query).error);
+  }
+  const filter = buildExpenseFilter({ search: "rent.*", expenseCategory: "Office Rent & Utilities", month: 12, year: 2026 });
+  assert.equal(filter.expenseTitle.$regex, "rent\\.\\*");
+  assert.equal(filter.expenseTitle.$options, "i");
+  assert.equal(filter.expenseCategory, "Office Rent & Utilities");
+  assert.equal(filter.$or[0].expenseDate.$gte.toISOString(), "2026-12-01T00:00:00.000Z");
+  assert.equal(filter.$or[0].expenseDate.$lt.toISOString(), "2027-01-01T00:00:00.000Z");
+  assert.equal(filter.$or[1].expenseDate, null);
+  assert.deepEqual(filter.$or[1].createdAt, filter.$or[0].expenseDate);
+});
+
+test("expense list and delete enforce API contracts and admin access", async (t) => {
+  process.env.AUTH_ACCESS_TOKEN_SECRET = TOKEN_CONFIG.accessTokenSecret;
+  process.env.AUTH_REFRESH_TOKEN_SECRET = TOKEN_CONFIG.refreshTokenSecret;
+  let role = "ADMIN";
+  let deleted = false;
+  let findFilter;
+  let countFilter;
+  let skip;
+  let limit;
+  const expense = new Expense({ ...completeExpense, version: 0 });
+  const id = expense._id.toString();
+  t.mock.method(User, "findById", () => ({ exec: async () => ({
+    _id: { toString: () => "user-123" }, role, status: "ACTIVE", version: 0,
+  }) }));
+  t.mock.method(Expense, "find", (filter) => {
+    findFilter = filter;
+    return { sort(order) {
+      assert.deepEqual(order, { expenseDate: -1, createdAt: -1, _id: 1 });
+      return this;
+    }, skip(value) { skip = value; return this; }, limit(value) { limit = value; return this; },
+    exec: async () => deleted ? [] : [expense] };
+  });
+  t.mock.method(Expense, "countDocuments", (filter) => {
+    countFilter = filter;
+    return { exec: async () => deleted ? 0 : 51 };
+  });
+  t.mock.method(Expense, "findByIdAndDelete", (value) => ({ exec: async () => {
+    assert.equal(value, id);
+    if (deleted) return null;
+    deleted = true;
+    return expense;
+  } }));
+  const server = app.listen(0);
+  await new Promise((resolve) => server.once("listening", resolve));
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const base = `http://127.0.0.1:${server.address().port}/api/v1/profit-loss/expense`;
+  const { accessToken } = issueTokenPair({ id: "user-123", role: "ADMIN" }, "session-123", TOKEN_CONFIG);
+  const headers = { Cookie: `accessToken=${accessToken}` };
+  const listed = await fetch(`${base}?page=2&search=rent&month=8&year=2026`, { headers });
+  const body = await listed.json();
+  assert.equal(listed.status, 200);
+  assert.equal(body.data[0].id, id);
+  assert.deepEqual(body.data[0].expenseAmount, { $numberDecimal: "12500.00" });
+  assert.deepEqual(body.page, { page: 2, limit: 50, total: 51, totalPages: 2 });
+  assert.ok(body.meta.correlationId);
+  assert.deepEqual(findFilter, countFilter);
+  assert.equal(skip, 50);
+  assert.equal(limit, 50);
+  assert.equal((await fetch(`${base}?month=8`, { headers })).status, 422);
+  assert.equal((await fetch(`${base}/bad-id`, { method: "DELETE", headers })).status, 422);
+  for (const method of ["GET", "DELETE"]) {
+    const url = method === "GET" ? base : `${base}/${id}`;
+    assert.equal((await fetch(url, { method })).status, 401);
+    role = "AGENT";
+    assert.equal((await fetch(url, { method, headers })).status, 403);
+    role = "ADMIN";
+  }
+  assert.equal(deleted, false);
+  const removed = await fetch(`${base}/${id}`, { method: "DELETE", headers });
+  assert.equal(removed.status, 200);
+  assert.deepEqual((await removed.json()).data, { id });
+  const missing = await fetch(`${base}/${id}`, { method: "DELETE", headers });
+  assert.equal(missing.status, 404);
+  assert.equal((await missing.json()).error.code, "EXPENSE_NOT_FOUND");
+  const empty = await (await fetch(base, { headers })).json();
+  assert.deepEqual(empty.data, []);
+  assert.equal(empty.page.totalPages, 0);
+});
 
 test("defines the documented Expense schema and enum values", async () => {
   assert.deepEqual(EXPENSE_CATEGORIES, [

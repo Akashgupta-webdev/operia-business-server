@@ -31,7 +31,7 @@ export async function validateInvoiceReferences(invoice) {
 // Prepares company information and generated identity for document saves.
 // New invoices receive a counter number regardless of caller-supplied values.
 export async function prepareInvoiceForSave() {
-  Object.assign(this, calculateInvoiceTotals(this.service));
+  Object.assign(this, calculateInvoiceTotals(this.service, this.discount));
   await validateInvoiceReferences(this);
   if (this.isNew) this.invoiceNo = await allocateInvoiceNumber(this.$locals.invoiceNow ?? new Date(), this.$session());
 }

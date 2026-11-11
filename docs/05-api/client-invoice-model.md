@@ -1,5 +1,72 @@
 # Client invoice persistence model
 
+## Frontend handoff: optional discount and remark
+
+Applies to `POST /api/v1/client/invoices`, `GET /api/v1/client/invoices/:id`,
+and `PATCH /api/v1/client/invoices/:id`. Existing ADMIN authentication, required
+creation fields, response envelopes, status codes and ETags remain in effect.
+
+| Field | Request type | Rules |
+| --- | --- | --- |
+| `discount` | JSON number | Optional percentage, 0 through 100 inclusive, at most two decimals. Default 0 on creation. Strings and null are rejected. |
+| `remark` | string | Optional, trimmed, maximum 2,000 characters. Empty string clears it; null is rejected. |
+
+Add these fields to the existing POST payload, for example:
+
+```json
+{ "discount": 10, "remark": "Loyalty discount" }
+```
+
+This is a payload fragment; all existing required POST fields must still be sent.
+POST returns 201. With service grand totals summing to 420.00, its response
+includes these fields inside `data`:
+
+```json
+{
+  "discount": 10,
+  "remark": "Loyalty discount",
+  "grandTotalAmount": { "$numberDecimal": "378.00" }
+}
+```
+
+GET detail returns 200, requires no body, and includes:
+
+```json
+{ "discount": 10, "remark": "Loyalty discount", "grandTotalAmount": 378 }
+```
+
+GET detail always returns `discount` (0 for older invoices) and `remark` (null
+when never supplied). POST/PATCH may omit an unsupplied remark. Discount is a
+number in all three responses, not a Decimal128 object.
+
+PATCH example (use the current saved version):
+
+```json
+{ "expectedVersion": 0, "discount": 25, "remark": "Updated discount" }
+```
+
+PATCH returns 200 with the full invoice in `data`, including `discount: 25`,
+`remark: "Updated discount"` and
+`grandTotalAmount: { "$numberDecimal": "315.00" }` for the same lines.
+Use the returned version for subsequent edits. Omitted fields retain their
+saved values. Send `discount: 0` to remove a discount, or `remark: ""` to clear
+the remark. Replacing service lines retains the saved discount unless the
+request also supplies a new one.
+
+Calculation: `grandTotalAmount = round(sum(service.grandTotal) * (1 - discount / 100), 2)`.
+The server uses exact integer arithmetic and rounds the final payable amount
+half-up to the nearest fils. It always recalculates from line totals, so repeated
+saves never compound the discount. Supplied line amounts and grandTotalTaxAmount
+are unchanged. Do not send grandTotalAmount; it remains server-managed.
+Invalid inputs return 422 VALIDATION_FAILED; stale expectedVersion returns
+409 VERSION_CONFLICT.
+
+Compatibility: older records without these fields need no backfill; absent
+discount means 0 and their totals are unchanged. New saves persist the default.
+No indexes change. Internal query writes may still edit ordinary scalar fields,
+but service or discount changes must use the versioned invoice service/document
+save, ensuring both inputs participate in the same total calculation.
+
 ClientInvoice uses clientInvoices. Admin CRUD routes remain at
 /api/v1/client/invoices. This schema replaces the previous invoice shape.
 
@@ -25,7 +92,7 @@ API callers provide money as decimal strings. taxAmount and grandTotal are
 supplied invoice facts; no tax base or line-total formula is inferred.
 
 grandTotalTaxAmount sums service.taxAmount; grandTotalAmount sums
-service.grandTotal. Both are stored before saves, using exact integer fils.
+service.grandTotal less the optional percentage discount. Both are stored before saves, using exact integer fils.
 They cannot be supplied through the API. List and write responses return money
 as Decimal128 JSON objects such as { "$numberDecimal": "420.00" }.
 GET /api/v1/client/invoices/:id returns numeric amounts directly: the service
@@ -44,7 +111,7 @@ failed writes. The number cannot be changed through the API.
 
 POST requires clientId, companyId, invoiceType, customerName, fullAddress, trnNo,
 emailAddress, issueDate, dueDate, and at least one service. Optional fields are
-emirate, contactNo, accountNo, switftBIC, and iban.
+emirate, contactNo, accountNo, switftBIC, iban, discount, and remark.
 PATCH requires expectedVersion and at least one editable field. Replacing
 service replaces the whole list. clientId is fixed at creation; invoiceNo, totals
 and raw version/timestamps are server managed. trnNo is supplied and checked on
@@ -60,8 +127,9 @@ Unknown query keys are rejected. Sorting is newest creation first, then _id.
 Existing authentication, response
 envelopes, ETags, optimistic concurrency, pagination and error codes are retained.
 
-Model updateOne/updateMany/findOneAndUpdate support whole-service replacement
-and ordinary scalar edits. Totals are set atomically with service replacement.
+Model updateOne/updateMany/findOneAndUpdate support ordinary scalar edits.
+Service and discount edits require versioned document saves through the invoice
+service so totals use the same saved lines and discount without stale reads.
 Partial array operations, reference/generated-field edits, upserts, pipelines,
 replacement writes, insertMany and bulkWrite are rejected; use document save
 or the invoice service. Raw collection writes bypass all model safeguards.
@@ -118,7 +186,8 @@ client-invoice.routes.js.
 | switftBIC | No | Nonempty trimmed string; retain this spelling |
 | iban | No | Nonempty trimmed string when supplied |
 
-Omit unused optional fields. Empty strings and null are rejected.
+Omit unused optional fields. Empty strings and null are rejected except that
+remark accepts an empty string to clear it.
 Unknown fields are rejected, including the old spellings fullAddres and
 emailAddres, and generated invoiceNo, grandTotalTaxAmount, grandTotalAmount,
 version and timestamps. Joi collects all field errors.

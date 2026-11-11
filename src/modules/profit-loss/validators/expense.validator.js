@@ -8,6 +8,45 @@ import {
 
 const EXPENSE_DATE_PATTERN = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 
+export const getExpensesQuerySchema = Joi.object({
+  page: Joi.number().integer().min(1).max(Math.floor(Number.MAX_SAFE_INTEGER / 100)).default(1),
+  limit: Joi.number().integer().min(1).max(100).default(50),
+  search: Joi.string().trim().max(200).allow(""),
+  expenseCategory: Joi.string().valid(...EXPENSE_CATEGORIES),
+  month: Joi.number().integer().min(1).max(12),
+  year: Joi.number().integer().min(2000).max(9999),
+}).and("month", "year").required().unknown(false);
+
+export const deleteExpenseParamsSchema = Joi.object({
+  expenseId: Joi.string().pattern(/^[a-fA-F0-9]{24}$/).required(),
+}).required().unknown(false);
+
+// Validates an expense read or delete request using its boundary schema.
+// Only normalized values reach services and all validation issues remain field-addressable.
+const validateExpenseInput = (schema, input, target, req, next) => {
+  const { error, value } = schema.validate(input, { abortEarly: false });
+  if (error) {
+    const validationError = new ExpenseValidationError(error.details.map((detail) => ({
+      field: detail.path.join(".") || target,
+      issue: detail.message,
+    })));
+    validationError.message = "The expense request is invalid.";
+    return next(validationError);
+  }
+  req[target] = value;
+  return next();
+};
+
+// Validates pagination and optional combined search, category, and monthly filters.
+// Query defaults are stored separately from Express's immutable query object.
+export const validateGetExpenses = (req, _res, next) =>
+  validateExpenseInput(getExpensesQuerySchema, req.query, "validatedQuery", req, next);
+
+// Rejects malformed identifiers before attempting an expense deletion.
+// The service receives only a validated MongoDB ObjectId string.
+export const validateDeleteExpense = (req, _res, next) =>
+  validateExpenseInput(deleteExpenseParamsSchema, req.params, "validatedParams", req, next);
+
 // Rejects impossible YYYY-MM-DD calendar dates after their string shape is validated.
 // UTC component comparison prevents locale and daylight-saving behavior from affecting input.
 const validateExpenseCalendarDate = (value, helpers) => {

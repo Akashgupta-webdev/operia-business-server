@@ -96,6 +96,8 @@ related Company's name, or `null` when the Client has no Company. Counts cover
 all related records, not only records displayed on the current page.
 
 clientId is the Client _id as a string; the existing _id field is retained.
+`createdAt` is the Client creation timestamp in ISO 8601 UTC, or `null` for
+legacy records without a creation timestamp.
 companyId and vatTaxRegistrationNumber come from the same most recently created
 Company used for companyName (createdAt descending, _id ascending for ties).
 companyId is a string or null when there is no Company. vatTaxRegistrationNumber
@@ -108,6 +110,7 @@ does not fall back to an older Company's VAT number.
     {
       "_id": "68ad00000000000000000001",
       "clientId": "68ad00000000000000000001",
+      "createdAt": "2026-08-30T10:00:00.000Z",
       "companyId": "68ad00000000000000000002",
       "vatTaxRegistrationNumber": "104679354100003",
       "name": "Example Person",

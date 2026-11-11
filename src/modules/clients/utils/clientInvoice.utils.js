@@ -8,6 +8,8 @@ export const UAE_CONTACT_PATTERN = /^(?:0|\+971|00971)(?:5[024568]\d{7}|[234679]
 export function serializeInvoiceDetail(invoice) {
   const data = invoice.toJSON();
   data.contactNo = data.contactNo ?? null;
+  data.discount = data.discount ?? 0;
+  data.remark = data.remark ?? null;
   for (const field of ["grandTotalTaxAmount", "grandTotalAmount"]) {
     if (data[field] != null) data[field] = Number(data[field].toString());
   }
@@ -29,7 +31,7 @@ export function isValidInvoiceAmount(value) {
 
 // Sums supplied line tax and grand totals without floating-point arithmetic.
 // Invalid or overflowing monetary values are rejected before persistence.
-export function calculateInvoiceTotals(service) {
+export function calculateInvoiceTotals(service, discount = 0) {
   if (!Array.isArray(service) || !service.length) throw new Error("Invoice must contain at least one service.");
   let tax = 0n;
   let total = 0n;
@@ -38,7 +40,16 @@ export function calculateInvoiceTotals(service) {
     tax += vatMinorUnits(line.taxAmount);
     total += vatMinorUnits(line.grandTotal);
   }
-  const totals = { grandTotalTaxAmount: formatVatAmount(tax), grandTotalAmount: formatVatAmount(total) };
+  if (!isValidInvoiceDiscount(discount)) throw new Error("Discount must be a percentage from 0 to 100 with at most two decimals.");
+  const discountedTotal = (total * (10000n - vatMinorUnits(discount)) + 5000n) / 10000n;
+  const totals = { grandTotalTaxAmount: formatVatAmount(tax), grandTotalAmount: formatVatAmount(discountedTotal) };
   if (!Object.values(totals).every(isValidInvoiceAmount)) throw new Error("Invoice total exceeds the supported amount range.");
   return totals;
+}
+
+// Validates a percentage without rounding away excess precision.
+// Basis points share the exact decimal parser used for invoice money.
+export function isValidInvoiceDiscount(value) {
+  return typeof value === "number" && Number.isFinite(value)
+    && value >= 0 && value <= 100 && isValidInvoiceAmount(value);
 }

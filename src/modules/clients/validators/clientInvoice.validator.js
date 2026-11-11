@@ -21,6 +21,8 @@ const fields = {
   fullAddress: Joi.string().trim(), emailAddress: Joi.string().trim().email(),
   issueDate: Joi.date().iso(), dueDate: Joi.date().iso(),
   service: Joi.array().items(item).min(1).max(100),
+  discount: Joi.number().min(0).max(100).precision(2).strict(),
+  remark: Joi.string().trim().max(2000).allow(""),
   accountNo: Joi.string().trim(), switftBIC: Joi.string().trim(), iban: Joi.string().trim(),
 };
 export const createInvoiceSchema = Joi.object({

@@ -1,6 +1,6 @@
 import mongoose from "mongoose";
 import { createModelOptions } from "../../common/models/model.schema.js";
-import { calculateInvoiceTotals, isValidInvoiceAmount, UAE_EMIRATES, UAE_CONTACT_PATTERN } from "../utils/clientInvoice.utils.js";
+import { calculateInvoiceTotals, isValidInvoiceAmount, isValidInvoiceDiscount, UAE_EMIRATES, UAE_CONTACT_PATTERN } from "../utils/clientInvoice.utils.js";
 import { prepareInvoiceForSave } from "../services/clientInvoicePersistence.service.js";
 
 const { Schema, model, models } = mongoose;
@@ -45,6 +45,11 @@ const clientInvoiceSchema = new Schema({
   } },
   grandTotalTaxAmount: { ...amountField, default: "0.00" },
   grandTotalAmount: { ...amountField, default: "0.00" },
+  discount: { type: Number, default: 0, validate: {
+    validator: isValidInvoiceDiscount,
+    message: "Discount must be a percentage from 0 to 100 with at most two decimals.",
+  } },
+  remark: { type: String, trim: true, maxlength: 2000 },
   invoiceNo: { type: String, trim: true, immutable: true },
   accountNo: { type: String, trim: true },
   switftBIC: { type: String, trim: true },
@@ -54,28 +59,26 @@ const clientInvoiceSchema = new Schema({
 // Recalculates stored totals before validation and persistence.
 // Invalid monetary inputs become validation errors rather than rounded amounts.
 function refreshInvoiceTotals() {
-  try { Object.assign(this, calculateInvoiceTotals(this.service)); }
+  try { Object.assign(this, calculateInvoiceTotals(this.service, this.discount)); }
   catch (error) { this.invalidate("service", error.message); }
 }
 clientInvoiceSchema.pre("validate", refreshInvoiceTotals);
 clientInvoiceSchema.pre("save", prepareInvoiceForSave);
 
-// Supports atomic whole-service replacements without reading stale totals.
-// Partial edits and reference changes use document save through the invoice service.
+// Allows scalar edits while protecting totals that depend on both lines and discount.
+// Monetary edits use versioned document save through the invoice service.
 clientInvoiceSchema.pre(["updateOne", "updateMany", "findOneAndUpdate"], function prepareInvoiceUpdate() {
   const update = this.getUpdate();
   if (Array.isArray(update) || this.getOptions().upsert) throw new Error("Use invoice save for pipelines or upserts.");
   for (const [operator, values] of Object.entries(update ?? {})) {
     for (const key of operator.startsWith("$") ? Object.keys(values) : [operator]) {
-      if (["clientId", "companyId", "trnNo", "invoiceNo", "grandTotalTaxAmount", "grandTotalAmount"].some((field) => key === field || key.startsWith(field + "."))
+      if (["clientId", "companyId", "trnNo", "invoiceNo", "grandTotalTaxAmount", "grandTotalAmount", "discount", "service"].some((field) => key === field || key.startsWith(field + "."))
         || key.startsWith("service.") || (key === "service" && operator !== "$set" && operator !== "service")
         || operator === "$rename") {
         throw new Error("Use invoice save for reference, generated-field or partial service changes.");
       }
     }
   }
-  const lines = update?.$set?.service ?? update?.service;
-  if (lines !== undefined) update.$set = { ...update.$set, ...calculateInvoiceTotals(lines) };
   this.setOptions({ runValidators: true });
 });
 

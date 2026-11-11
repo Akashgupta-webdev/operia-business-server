@@ -121,6 +121,7 @@ export const buildGetClientsPipeline = ({
             } : {}),
             ...(!isComplianceList ? {
               clientId: { $toString: "$_id" },
+              createdAt: { $ifNull: ["$createdAt", null] },
               companyId: {
                 $let: {
                   vars: { company: { $arrayElemAt: ["$companies", 0] } },

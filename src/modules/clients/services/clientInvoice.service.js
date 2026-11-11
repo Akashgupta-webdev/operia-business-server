@@ -4,7 +4,7 @@ import ClientCompany from "../models/clientCompany.model.js";
 import { ClientInvoiceError } from "../errors/clientInvoice.error.js";
 export { allocateInvoiceNumber, validateInvoiceReferences } from "./clientInvoicePersistence.service.js";
 
-const editableFields = ["companyId", "invoiceType", "customerName", "emirate", "contactNo", "fullAddress", "emailAddress", "issueDate", "dueDate", "service", "accountNo", "switftBIC", "iban"];
+const editableFields = ["companyId", "invoiceType", "customerName", "emirate", "contactNo", "fullAddress", "emailAddress", "issueDate", "dueDate", "service", "accountNo", "switftBIC", "iban", "discount", "remark"];
 const population = [
   { path: "clientId", select: "name mobileNumber emailAddress" },
   { path: "companyId", select: "companyName vatTaxRegistrationNumber" },

@@ -74,17 +74,35 @@ test("actual save hooks generate numbers, copy TRN and persist updated totals", 
   assert.equal(allocations, 1);
 });
 
-test("query replacements persist exact totals and unsafe writes are rejected", async (t) => {
+test("scalar query edits work and monetary query writes require document saves", async (t) => {
   let stored;
   t.mock.method(ClientInvoice.collection, "updateOne", async (_filter, update) => { stored = update.$set; return { matchedCount: 1 }; });
   const invoice = createInvoice();
-  await ClientInvoice.updateOne({ _id: invoice._id }, { $set: { service: invoice.service.toObject() } });
-  assert.equal(String(stored.grandTotalAmount), "420.00");
-  assert.equal(String(stored.grandTotalTaxAmount), "20.00");
-  for (const update of [{ $inc: { "service.0.taxAmount": 1 } }, { $set: { grandTotalAmount: "0" } }, { $unset: { service: 1 } }, { $rename: { customerName: "service" } }]) {
+  await ClientInvoice.updateOne({ _id: invoice._id }, { $set: { remark: "Updated" } });
+  assert.equal(stored.remark, "Updated");
+  for (const update of [{ $set: { service: invoice.service.toObject() } }, { $set: { discount: 10 } }, { $unset: { discount: 1 } }, { $inc: { "service.0.taxAmount": 1 } }, { $set: { grandTotalAmount: "0" } }, { $unset: { service: 1 } }, { $rename: { customerName: "service" } }]) {
     await assert.rejects(ClientInvoice.updateOne({ _id: invoice._id }, update));
   }
   await assert.rejects(ClientInvoice.updateOne({}, { $set: { service: [] } }));
   await assert.rejects(ClientInvoice.insertMany([invoice.toObject()]));
   await assert.rejects(ClientInvoice.bulkWrite([]));
+});
+
+test("percentage discount recalculates exactly and leaves supplied tax unchanged", async () => {
+  const invoice = createInvoice();
+  for (const [discount, expected] of [[0, "420.00"], [10, "378.00"], [12.25, "368.55"], [100, "0.00"]]) {
+    invoice.discount = discount;
+    await invoice.validate();
+    assert.equal(String(invoice.grandTotalAmount), expected);
+    assert.equal(String(invoice.grandTotalTaxAmount), "20.00");
+  }
+  invoice.discount = 50;
+  invoice.service[0].grandTotal = "0.01";
+  await invoice.validate();
+  assert.equal(String(invoice.grandTotalAmount), "0.01");
+  for (const discount of [-1, 100.01, 1.001, null, Infinity]) {
+    const invalid = createInvoice();
+    invalid.discount = discount;
+    await assert.rejects(invalid.validate(), { name: "ValidationError" });
+  }
 });

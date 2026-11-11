@@ -32,6 +32,11 @@ test("invoice input protects generated fields, precision, enums and versioning",
   assert.ok(updateInvoiceSchema.validate({ invoiceType: "Client To Customer" }).error);
   assert.equal(updateInvoiceSchema.validate({ expectedVersion: 0, invoiceType: "Client To Customer" }).error, undefined);
   assert.ok(invoiceQuerySchema.validate({ limit: 101 }).error);
+  for (const discount of [-1, 101, 0.001, "10", null]) {
+    assert.ok(createInvoiceSchema.validate({ ...payload, discount }).error);
+    assert.ok(updateInvoiceSchema.validate({ expectedVersion: 0, discount }).error);
+  }
+  assert.ok(createInvoiceSchema.validate({ ...payload, remark: "x".repeat(2001) }).error);
 });
 
 test("create invoice requires the complete frontend payload and validates optional fields", () => {
@@ -166,13 +171,15 @@ test("invoice HTTP routes enforce authorization and support create/read/update/d
   assert.equal(wrongTrn.status, 422);
   assert.equal((await wrongTrn.json()).error.code, "INVOICE_TRN_MISMATCH");
   assert.equal(saved, undefined);
-  const created = await fetch(base, { method: "POST", headers, body: JSON.stringify(payload) });
+  const created = await fetch(base, { method: "POST", headers, body: JSON.stringify({ ...payload, discount: 10, remark: "  Loyalty discount  " }) });
   const creation = await created.json();
   assert.equal(created.status, 201, JSON.stringify(creation));
   assert.equal(creation.data.fullAddress, payload.fullAddress);
   assert.equal(creation.data.emailAddress, payload.emailAddress);
   assert.equal(creation.data.trnNo, payload.trnNo);
-  assert.equal(creation.data.grandTotalAmount.$numberDecimal, "420.00");
+  assert.equal(creation.data.grandTotalAmount.$numberDecimal, "378.00");
+  assert.equal(creation.data.discount, 10);
+  assert.equal(creation.data.remark, "Loyalty discount");
   assert.equal(creation.data.grandTotalTaxAmount.$numberDecimal, "20.00");
   assert.match(creation.data.invoiceNo, /^OP-\d{4}-0001$/);
   assert.equal(created.headers.get("location"), `/api/v1/client/invoices/${id}`);
@@ -182,7 +189,9 @@ test("invoice HTTP routes enforce authorization and support create/read/update/d
   const detail = await detailResponse.json();
   assert.equal(detail.data.id, id);
   assert.equal(detail.data.invoiceNo, creation.data.invoiceNo);
-  assert.equal(detail.data.grandTotalAmount, 420);
+  assert.equal(detail.data.grandTotalAmount, 378);
+  assert.equal(detail.data.discount, 10);
+  assert.equal(detail.data.remark, "Loyalty discount");
   assert.equal(detail.data.grandTotalTaxAmount, 20);
   assert.deepEqual(detail.data.service[0], {
     itemDescription: "Filing", qty: 1, govtRate: 0, servicePrice: 400,
@@ -191,11 +200,14 @@ test("invoice HTTP routes enforce authorization and support create/read/update/d
   assert.equal(saved.service[0].servicePrice.toString(), "400.00");
   assert.ok(detail.meta.correlationId);
   const updated = await fetch(`${base}/${id}`, {
-    method: "PATCH", headers, body: JSON.stringify({ expectedVersion: 0, invoiceType: "Client To Customer" }),
+    method: "PATCH", headers, body: JSON.stringify({ expectedVersion: 0, invoiceType: "Client To Customer", discount: 25, remark: "" }),
   });
   assert.equal(updated.status, 200);
   const update = await updated.json();
   assert.equal(update.data.invoiceType, "Client To Customer");
+  assert.equal(update.data.discount, 25);
+  assert.equal(update.data.remark, "");
+  assert.equal(update.data.grandTotalAmount.$numberDecimal, "315.00");
   assert.equal(update.data.invoiceNo, creation.data.invoiceNo);
   assert.equal(updated.headers.get("etag"), '"1"');
   assert.equal((await fetch(`${base}/${id}?expectedVersion=0`, { method: "DELETE", headers })).status, 409);

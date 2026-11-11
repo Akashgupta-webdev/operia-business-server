@@ -9,3 +9,15 @@ export class ExpenseValidationError extends Error {
     this.details = details;
   }
 }
+
+export class ExpenseNotFoundError extends Error {
+  // Represents an expense that does not exist at deletion time.
+  // The shared error middleware translates this into a safe 404 response.
+  constructor() {
+    super("Expense not found.");
+    this.name = "ExpenseNotFoundError";
+    this.status = 404;
+    this.code = "EXPENSE_NOT_FOUND";
+    this.details = [];
+  }
+}
