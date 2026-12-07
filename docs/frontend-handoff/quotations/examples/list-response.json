@@ -1,0 +1,25 @@
+{
+  "data": [
+    {
+      "_id": "68ad00000000000000000003",
+      "quotationId": "QT-2026-0001",
+      "clientName": "Example Client",
+      "customerName": "Example Client",
+      "quotationType": "Operio To Client",
+      "grandTotalAmount": {
+        "$numberDecimal": "378.00"
+      },
+      "issueDate": "2026-12-08T00:00:00.000Z",
+      "dueDate": "2026-12-31T00:00:00.000Z"
+    }
+  ],
+  "page": {
+    "page": 1,
+    "limit": 25,
+    "total": 1,
+    "totalPages": 1
+  },
+  "meta": {
+    "correlationId": "example-correlation-id"
+  }
+}

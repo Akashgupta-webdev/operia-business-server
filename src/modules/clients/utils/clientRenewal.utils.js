@@ -21,6 +21,11 @@ export const formatClientRenewalRow = ({ companyNames = [], ...row }) => {
   const companyName = [...new Set(companyNames.map((name) => name?.trim()).filter(Boolean))].join(", ");
   return {
     ...row,
+    clientName: row.clientName ?? null,
+    mobileNumber: row.mobileNumber ?? null,
+    whatsappNumber: row.whatsappNumber ?? null,
+    emailAddress: row.emailAddress ?? null,
+    companyName: companyName || null,
     item: entityName ? categoryLabel + " (" + entityName + ")" : categoryLabel,
     entity: [entityName, companyName].filter(Boolean).join(" - ") || null,
   };

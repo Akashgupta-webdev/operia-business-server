@@ -1,5 +1,9 @@
 # Insurance CRM Documentation Map
 
+Client service quotation CRUD: `05-api/client-quotation-model.md`.
+Standalone frontend handoff with every route, payload, validation rule and
+response: `frontend-handoff/quotations/README.md` and its `examples/` folder.
+
 ## Release 1: Lead Management
 
 Read documents in this order:

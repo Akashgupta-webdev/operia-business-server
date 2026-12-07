@@ -53,7 +53,11 @@ test("all sixteen expiry mappings are combined before global date sorting and pa
   assert.deepEqual(facet.data[0].$sort, { expirySortDate: 1, source: 1, recordId: 1, "renewals.category": 1 });
   assert.deepEqual(facet.data.slice(1, 3), [{ $skip: 10 }, { $limit: 10 }]);
   assert.deepEqual(facet.metadata, [{ $count: "total" }]);
-  assert.deepEqual(Object.keys(facet.data.at(-1).$project).sort(), ["_id", "category", "clientId", "clientName", "companyNames", "entity", "expiryDate", "id", "item", "recordId", "source"]);
+  assert.deepEqual(Object.keys(facet.data.at(-1).$project).sort(), ["_id", "category", "clientId", "clientName", "companyNames", "emailAddress", "entity", "expiryDate", "id", "item", "mobileNumber", "recordId", "source", "whatsappNumber"]);
+  const clientFields = facet.data.find((stage) => stage.$set?.clientName).$set;
+  for (const field of ["mobileNumber", "whatsappNumber", "emailAddress"]) {
+    assert.deepEqual(clientFields[field], { $ifNull: [{ $arrayElemAt: ["$owningClient." + field, 0] }, null] });
+  }
 });
 
 test("service returns combined counts and handles empty aggregation results", async (t) => {
@@ -74,12 +78,13 @@ test("HTTP renewal listing enforces authentication, role and query validation", 
   process.env.AUTH_REFRESH_TOKEN_SECRET = TOKEN_CONFIG.refreshTokenSecret;
   let role = "ADMIN";
   let calls = 0;
+  let rows = [];
   t.mock.method(User, "findById", () => ({ async exec() {
     return { _id: { toString: () => "user-123" }, role, status: "ACTIVE", version: 0 };
   } }));
   t.mock.method(Client, "aggregate", () => ({ async exec() {
     calls += 1;
-    return [{ data: [], metadata: [] }];
+    return [{ data: rows, metadata: rows.length ? [{ total: rows.length }] : [] }];
   } }));
   const server = app.listen(0);
   await new Promise((resolve) => server.once("listening", resolve));
@@ -100,6 +105,17 @@ test("HTTP renewal listing enforces authentication, role and query validation", 
     assert.deepEqual(body.page, { page: 2, limit: 10, total: 0, totalPages: 0 });
     assert.ok(body.meta.correlationId);
     assert.equal(calls, 1);
+    rows = [{ category: "visa", entity: "Example Employee", clientName: "Example Client",
+      mobileNumber: "+971501234567", whatsappNumber: "+971509876543",
+      emailAddress: "client@example.com", companyNames: ["Example LLC"] }];
+    const populatedResponse = await fetch(url, { headers });
+    assert.equal(populatedResponse.status, 200);
+    const populatedBody = await populatedResponse.json();
+    assert.deepEqual(populatedBody.data[0], {
+      category: "visa", entity: "Example Employee - Example LLC", item: "Visa (Example Employee)",
+      clientName: "Example Client", mobileNumber: "+971501234567", whatsappNumber: "+971509876543",
+      emailAddress: "client@example.com", companyName: "Example LLC",
+    });
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
@@ -111,9 +127,14 @@ test("formats renewal item and entity using names and handles absent companies",
   assert.deepEqual(formatClientRenewalRow(row), {
     category: "visa", item: "Visa (Example Employee)",
     entity: "Example Employee - Example LLC", clientName: "Example Client",
+    companyName: "Example LLC", mobileNumber: null, whatsappNumber: null, emailAddress: null,
   });
   assert.equal(formatClientRenewalRow({ ...row, companyNames: [] }).entity, "Example Employee");
   assert.equal(formatClientRenewalRow({ ...row, entity: null }).item, "Visa (Example Client)");
   assert.equal(formatClientRenewalRow({ ...row, companyNames: ["Example LLC", "Example LLC", "Second LLC"] }).entity, "Example Employee - Example LLC, Second LLC");
-  assert.deepEqual(formatClientRenewalRow({ category: "visa", entity: null }), { category: "visa", item: "Visa", entity: null });
+  assert.equal(formatClientRenewalRow({ ...row, companyNames: ["Example LLC", "Example LLC", "Second LLC"] }).companyName, "Example LLC, Second LLC");
+  assert.deepEqual(formatClientRenewalRow({ category: "visa", entity: null }), {
+    category: "visa", item: "Visa", entity: null, clientName: null,
+    companyName: null, mobileNumber: null, whatsappNumber: null, emailAddress: null,
+  });
 });

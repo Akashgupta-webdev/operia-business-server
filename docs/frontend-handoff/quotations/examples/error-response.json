@@ -1,0 +1,15 @@
+{
+  "error": {
+    "code": "VALIDATION_FAILED",
+    "message": "The quotation request is invalid.",
+    "details": [
+      {
+        "field": "customerName",
+        "issue": "\"customerName\" is required"
+      }
+    ]
+  },
+  "meta": {
+    "correlationId": "example-correlation-id"
+  }
+}

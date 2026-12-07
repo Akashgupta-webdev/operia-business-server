@@ -72,7 +72,12 @@ export const buildClientRenewalsPipeline = ({ page, limit }) => [
       { $skip: (page - 1) * limit },
       { $limit: limit },
       { $lookup: { from: Client.collection.name, localField: "client", foreignField: "_id", as: "owningClient" } },
-      { $set: { clientName: { $ifNull: [{ $arrayElemAt: ["$owningClient.name", 0] }, null] } } },
+      { $set: {
+        clientName: { $ifNull: [{ $arrayElemAt: ["$owningClient.name", 0] }, null] },
+        mobileNumber: { $ifNull: [{ $arrayElemAt: ["$owningClient.mobileNumber", 0] }, null] },
+        whatsappNumber: { $ifNull: [{ $arrayElemAt: ["$owningClient.whatsappNumber", 0] }, null] },
+        emailAddress: { $ifNull: [{ $arrayElemAt: ["$owningClient.emailAddress", 0] }, null] },
+      } },
       { $lookup: {
         from: ClientCompany.collection.name,
         let: { clientId: "$client", recordId: "$recordId", source: "$source" },
@@ -98,7 +103,7 @@ export const buildClientRenewalsPipeline = ({ page, limit }) => [
         item: "$renewals.item",
         category: "$renewals.category",
         entity: { $ifNull: ["$entity", "$clientName"] },
-        clientName: 1,
+        clientName: 1, mobileNumber: 1, whatsappNumber: 1, emailAddress: 1,
         expiryDate: "$renewals.expiryDate",
       } },
     ],

@@ -1,5 +1,9 @@
 # Quotation Workflow
 
+This document concerns insurance Lead quotations. Client service quotation CRUD
+is a separate feature documented in `../05-api/client-quotation-model.md` and
+does not implement or change the Lead lifecycle below.
+
 ## Status
 
 Deferred; not part of Release 1 Lead Management.

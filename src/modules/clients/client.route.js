@@ -1,3 +1,5 @@
+import { createQuotationHandler } from "./controller/clientQuotation.controller.js";
+import { validateQuotationRequest } from "./validators/clientQuotation.validator.js";
 import express from "express";
 import { createInvoiceHandler } from "./controller/clientInvoice.controller.js";
 import { validateInvoiceRequest } from "./validators/clientInvoice.validator.js";
@@ -88,6 +90,12 @@ import { handleVatRequest } from "./controller/clientVat.controller.js";
 import { validateVatRequest, vatActionSchemas } from "./validators/clientVat.validator.js";
 
 const ClientRoute = express.Router();
+
+ClientRoute.get("/quotations", authorize("ADMIN"), validateQuotationRequest("list"), createQuotationHandler("list"));
+ClientRoute.post("/quotations", authorize("ADMIN"), validateQuotationRequest("create"), createQuotationHandler("create"));
+ClientRoute.get("/quotations/:id", authorize("ADMIN"), validateQuotationRequest("detail"), createQuotationHandler("detail"));
+ClientRoute.patch("/quotations/:id", authorize("ADMIN"), validateQuotationRequest("update"), createQuotationHandler("update"));
+ClientRoute.delete("/quotations/:id", authorize("ADMIN"), validateQuotationRequest("delete"), createQuotationHandler("delete"));
 
 ClientRoute.get("/invoices", authorize("ADMIN"), validateInvoiceRequest("list"), createInvoiceHandler("list"));
 // Creates an invoice from the required customer, company and service payload.

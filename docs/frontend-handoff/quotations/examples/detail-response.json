@@ -1,0 +1,45 @@
+{
+  "data": {
+    "id": "68ad00000000000000000003",
+    "clientId": {
+      "id": "68ad00000000000000000001",
+      "name": "Example Client"
+    },
+    "companyId": {
+      "id": "68ad00000000000000000002",
+      "companyName": "Example Company",
+      "vatTaxRegistrationNumber": "100000000000001"
+    },
+    "quotationType": "Operio To Client",
+    "quotationNo": "QT-2026-0001",
+    "customerName": "Example Client",
+    "fullAddress": "Dubai, UAE",
+    "emailAddress": "client@example.com",
+    "trnNo": "100000000000001",
+    "issueDate": "2026-12-08T00:00:00.000Z",
+    "dueDate": "2026-12-31T00:00:00.000Z",
+    "emirate": "Dubai",
+    "contactNo": "+971501234567",
+    "discount": 10,
+    "remark": "Service quotation",
+    "service": [
+      {
+        "itemDescription": "VAT filing",
+        "qty": 1,
+        "govtRate": 0,
+        "servicePrice": 400,
+        "taxCode": 5,
+        "taxAmount": 20,
+        "grandTotal": 420
+      }
+    ],
+    "grandTotalTaxAmount": 20,
+    "grandTotalAmount": 378,
+    "version": 0,
+    "createdAt": "2026-12-08T10:00:00.000Z",
+    "updatedAt": "2026-12-08T10:00:00.000Z"
+  },
+  "meta": {
+    "correlationId": "example-correlation-id"
+  }
+}

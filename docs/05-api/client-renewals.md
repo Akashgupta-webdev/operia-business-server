@@ -52,6 +52,10 @@ identity already present in Client or Member records.
     "category": "tradeLicence",
     "entity": "Example Trading LLC - Example Trading LLC",
     "clientName": "Example Person",
+    "mobileNumber": "+971501234567",
+    "whatsappNumber": "+971509876543",
+    "emailAddress": "client@example.com",
+    "companyName": "Example Trading LLC",
     "expiryDate": "31-12-2030"
   }],
   "page": { "page": 1, "limit": 20, "total": 1, "totalPages": 1 },
@@ -70,6 +74,14 @@ associated companies, sorted by company name and joined with commas if there
 are multiple companies. Duplicate names are displayed once. Missing companies
 omit the hyphen suffix; missing entity names omit the parentheses in item.
 When neither name is available, entity is null. Orphaned records remain visible.
+
+Every row also includes clientName, mobileNumber, whatsappNumber and emailAddress
+from the owning Client (not the Member or Driver). Missing client fields or an
+orphaned Client reference return null. companyName is a separate string using the
+same company names as the entity display: the row's own company for Company rows,
+otherwise the Client's associated company names sorted and deduplicated, joined
+with commas. It is null when no company name is available. Existing fields,
+sorting, pagination, query parameters and authorization remain unchanged.
 
 source is client, member, company, document, driver, or vehicle. id uniquely
 identifies the source record and category, so multiple expiries from one record

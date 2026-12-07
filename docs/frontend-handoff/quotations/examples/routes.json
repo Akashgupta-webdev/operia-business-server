@@ -1,0 +1,34 @@
+[
+  {
+    "method": "POST",
+    "path": "/api/v1/client/quotations",
+    "bodyFile": "create-request.json",
+    "responseFile": "create-response.json",
+    "status": 201
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/client/quotations?page=1&limit=25&search=Example",
+    "responseFile": "list-response.json",
+    "status": 200
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/client/quotations/68ad00000000000000000003",
+    "responseFile": "detail-response.json",
+    "status": 200
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/client/quotations/68ad00000000000000000003",
+    "bodyFile": "patch-request.json",
+    "responseFile": "patch-response.json",
+    "status": 200
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/client/quotations/68ad00000000000000000003?expectedVersion=1",
+    "responseFile": "delete-response.json",
+    "status": 200
+  }
+]
